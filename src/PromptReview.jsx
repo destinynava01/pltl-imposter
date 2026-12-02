@@ -5,6 +5,8 @@ import { SignIn, SignInCard } from './SignIn'
 import { useSession } from './useSession'
 import { supabase } from './supabase'
 import { Beam } from './ui'
+import { ReviewFilters } from './ReviewFilters'
+import { useReviewFilters } from './useReviewFilters'
 
 const field = 'w-full rounded-lg border-2 border-line bg-panel px-3 py-2 text-sm text-ink outline-none focus:border-accent'
 const TABS = [
@@ -27,9 +29,14 @@ function Reviewer() {
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
-  const [chapter, setChapter] = useState('') // filter: '' = every chapter
   const [picked, setPicked] = useState([]) // ids ticked for a bulk action
   const [me, setMe] = useState(null)
+
+  // Subject → course → professor → chapter filters
+  const subjectOf = new Map((data?.courses ?? []).map((c) => [c.course_name, c.subject_name]))
+  const filters = useReviewFilters(data?.prompts, (p) => ({
+    subject: subjectOf.get(p.course_name) ?? '', course: p.course_name, professor: p.professor_name, chapter: p.topic_name,
+  }))
 
   const load = useCallback(() =>
     impPromptReview({ action: 'list', status: tab })
@@ -66,10 +73,7 @@ function Reviewer() {
     )
   }
 
-  const prompts = (data?.prompts ?? []).filter((p) => !chapter || p.topic_id === chapter)
-  // Chapters that have prompts in this tab, for the filter
-  const chapters = [...new Map((data?.prompts ?? []).map((p) => [p.topic_id, `${p.course_name} · ${p.topic_name}`])).entries()]
-    .sort((a, b) => a[1].localeCompare(b[1], undefined, { numeric: true }))
+  const prompts = filters.shown
   const togglePick = (id) => setPicked((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]))
 
   return (
@@ -90,18 +94,18 @@ function Reviewer() {
 
         <nav className="mt-6 flex flex-wrap gap-2">
           {TABS.map((t) => (
-            <button key={t.id} onClick={() => { setTab(t.id); setChapter(''); setMessage('') }}
+            <button key={t.id} onClick={() => { setTab(t.id); filters.clear(); setPicked([]); setMessage('') }}
               className={`rounded-lg border-2 px-4 py-2 text-sm font-bold ${tab === t.id ? 'border-accent bg-accent-soft text-accent' : 'border-line bg-panel hover:bg-hover'}`}>
               {t.label} {data?.counts && <span className="ml-1 font-mono text-xs opacity-80">{data.counts[t.id]}</span>}
             </button>
           ))}
         </nav>
 
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          <select value={chapter} onChange={(e) => setChapter(e.target.value)} className={`${field} max-w-sm`}>
-            <option value="">Every chapter ({data?.prompts?.length ?? 0})</option>
-            {chapters.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-          </select>
+        <div className="mt-4">
+          <ReviewFilters filters={filters} selectClass={field} labelClass="text-muted" buttonClass="text-info" />
+        </div>
+
+        <div className="mt-2 flex flex-wrap items-center gap-2">
           {tab === 'pending' && prompts.length > 0 && (
             <>
               <button onClick={() => setPicked(picked.length === prompts.length ? [] : prompts.map((p) => p.id))} className="text-sm font-bold text-info">
